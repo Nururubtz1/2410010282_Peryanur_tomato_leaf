@@ -1,0 +1,13 @@
+DEPLOYMENT STREAMLIT CLOUD
+
+Upload/push tiga file berikut ke root repository GitHub yang terhubung ke Streamlit Cloud:
+- app_tomat.py
+- fitur_tomat.py
+- requirements.txt
+
+Jangan upload model_tomat.joblib ke GitHub. Aplikasi akan menggunakan file lokal
+jika tersedia; jika tidak, aplikasi mengunduh model publik dari:
+https://huggingface.co/Penururur/tomatoleaf-model
+
+Di Streamlit Cloud, pilih app_tomat.py sebagai Main file path.
+Pastikan repository Hugging Face tetap Public.
