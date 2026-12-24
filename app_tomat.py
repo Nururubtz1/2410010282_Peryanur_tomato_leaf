@@ -1,9 +1,14 @@
-"""Aplikasi Streamlit untuk klasifikasi penyakit daun tomat."""
+"""Streamlit app klasifikasi penyakit daun tomat.
+
+Model dimuat dari file lokal jika tersedia. Pada deployment cloud, model
+akan diunduh dari Hugging Face Hub dan disimpan dalam cache lokal.
+"""
 from pathlib import Path
 
 import joblib
 import numpy as np
 import streamlit as st
+from huggingface_hub import hf_hub_download
 from PIL import Image, UnidentifiedImageError
 
 from fitur_tomat import ekstrak_fitur
@@ -15,20 +20,40 @@ st.set_page_config(
 )
 
 BASE_DIR = Path(__file__).resolve().parent
-LOKASI_MODEL = BASE_DIR / "model_tomat.joblib"
+MODEL_FILENAME = "model_tomat.joblib"
+LOCAL_MODEL_PATH = BASE_DIR / MODEL_FILENAME
+HF_REPO_ID = "Penururur/tomatoleaf-model"
 
 
-@st.cache_resource(show_spinner="Memuat model klasifikasi...")
-def muat_paket(lokasi_model: str):
-    """Memuat paket model satu kali selama sesi aplikasi."""
+@st.cache_resource(show_spinner="Mengunduh dan memuat model klasifikasi...")
+def muat_paket():
+    """Muat model lokal; jika tidak ada, unduh model publik dari Hugging Face."""
+    if LOCAL_MODEL_PATH.is_file():
+        lokasi_model = str(LOCAL_MODEL_PATH)
+        sumber_model = "file lokal"
+    else:
+        lokasi_model = hf_hub_download(
+            repo_id=HF_REPO_ID,
+            filename=MODEL_FILENAME,
+            repo_type="model",
+        )
+        sumber_model = f"Hugging Face Hub ({HF_REPO_ID})"
+
     paket = joblib.load(lokasi_model)
-    kunci_wajib = {"model", "label_encoder", "nama_model", "kelas", "konfigurasi_fitur"}
+    kunci_wajib = {
+        "model",
+        "label_encoder",
+        "nama_model",
+        "kelas",
+        "konfigurasi_fitur",
+    }
     kurang = kunci_wajib.difference(paket.keys())
     if kurang:
         raise KeyError(f"Paket model tidak memiliki komponen: {sorted(kurang)}")
     if not hasattr(paket["model"], "predict_proba"):
         raise TypeError("Model tidak mendukung predict_proba().")
-    return paket
+
+    return paket, sumber_model
 
 
 def nama_kelas_tampil(label: str) -> str:
@@ -58,7 +83,6 @@ def prediksi(gambar_pil: Image.Image, paket: dict):
 
     hasil = []
     for kode_kelas, skor in zip(kelas_model, probabilitas):
-        # Model paket ini dilatih menggunakan LabelEncoder, sehingga classes_ berisi kode integer.
         label = label_encoder.inverse_transform([int(kode_kelas)])[0]
         hasil.append((str(label), float(skor)))
     return sorted(hasil, key=lambda item: item[1], reverse=True)
@@ -74,17 +98,17 @@ st.info(
     "dapat menghasilkan prediksi yang tidak tepat. Hasil bukan diagnosis agronomis yang pasti."
 )
 
-if not LOKASI_MODEL.exists():
-    st.error("File model_tomat.joblib tidak ditemukan. Letakkan file model di folder yang sama dengan app_tomat.py.")
-    st.stop()
-
 try:
-    paket = muat_paket(str(LOKASI_MODEL))
+    paket, sumber_model = muat_paket()
 except Exception as exc:
     st.error(f"Model gagal dimuat: {exc}")
-    st.caption("Pastikan dependensi dan versi scikit-learn sesuai dengan requirements.txt.")
+    st.caption(
+        "Pastikan repository Hugging Face bersifat publik, file model_tomat.joblib "
+        "tersedia di repository, dan versi dependensi sesuai requirements.txt."
+    )
     st.stop()
 
+st.caption(f"Sumber model: {sumber_model}")
 st.write(f"**Model:** {paket['nama_model']} · **Jumlah kelas:** {len(paket['kelas'])}")
 
 berkas = st.file_uploader(
